@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SigMI: Sigmoid Contrastive Models Estimate Pointwise Mutual Information</title>
+  <meta name="description" content="Sigmoid contrastive models like SigLIP estimate pointwise mutual information. SigMI turns this into a dense, calibrated multimodal similarity measure for 3D medical image registration, trained only on synthetic data.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <link rel="stylesheet" href="assets/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header class="header">
+    <div class="wrap narrow">
+      <h1>SigMI: Sigmoid Contrastive Models<br>Estimate Pointwise Mutual Information</h1>
+      <ul class="authors">
+        <li>Nicolas Stellwag<sup>1,2</sup></li>
+        <li>Caterina Galat&agrave;<sup>1</sup></li>
+        <li>Romain Valabregue<sup>1</sup></li>
+        <li>William M. Wells III<sup>2,3</sup></li>
+        <li>Nazim Haouchine<sup>2</sup></li>
+        <li>Reuben Dorent<sup>1</sup></li>
+      </ul>
+      <p class="affiliations">
+        <span><sup>1</sup>Sorbonne Universit&eacute;, Institut du Cerveau - Paris Brain Institute - ICM,<br>CNRS, Inria, Inserm, AP-HP, H&ocirc;pital de la Piti&eacute; Salp&ecirc;tri&egrave;re, 75013 Paris, France</span>
+        <span><sup>2</sup>Harvard Medical School, Brigham and Women's Hospital, Boston, MA, USA</span>
+        <span><sup>3</sup>Massachusetts Institute of Technology, Cambridge, MA, USA</span>
+      </p>
+      <nav class="links">
+        <a class="button" href="#" aria-disabled="true" title="arXiv link coming soon">Paper (arXiv)</a>
+        <a class="button" href="#" aria-disabled="true" title="Code and weights coming soon">Code &amp; weights</a>
+        <a class="button" href="#bibtex">BibTeX</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="wrap narrow" id="abstract">
+      <h2>Abstract</h2>
+      <p class="abstract">
+        Histogram-based approximations of mutual information (MI) have long been used as multimodal similarity measures for medical
+        image registration. Representation learning emerged as an alternative approach, but its connection to mutual information is lost
+        when applied to image registration. We connect both lines of work by making explicit that sigmoid contrastive models like SigLIP
+        estimate pointwise mutual information (PMI): being trained to distinguish samples from a joint distribution from deranged pairs
+        approximating the product of its marginals, their optimal logits recover PMI up to a correction for the sampling class prior.
+        These <em>sigmoidal mutual information estimators</em> (SigMIs) can estimate calibrated PMI, independent of the training prior.
+        Their estimation error can be described in terms of excess classification risk, and they provide information-theoretic
+        interpretations of SigLIP's temperature and bias parameters. Applying our findings to medical image registration, we propose fully
+        convolutional SigMIs that learn dense image representations whose dot products estimate local PMI. We train our models on
+        domain-randomized synthetic images from just five brain segmentation maps. Across three registration algorithms and four
+        datasets, two SigMI variants each win in 6 of 12 settings, together in 8.
+      </p>
+    </section>
+
+    <section class="wrap narrow" id="theory">
+      <h2>SigMI: SigLIP is a PMI estimator</h2>
+      <p>
+        We make explicit that SigLIP and a bias correction give calibrated pointwise mutual information estimates. The SigLIP logit already is PMI,
+        offset by the log odds of the batch's class prior <span class="math">\pi = 1/B</span>. After subtracting that offset, the scaled
+        dot product of two embeddings is PMI in nats, at any training batch size:
+      </p>
+      <div class="math-display">\widehat{\mathrm{PMI}}(u,v) = t\,\langle \varphi_\theta(u), \psi_\theta(v)\rangle + b - \log\frac{\pi}{1-\pi}.</div>
+      <p>
+        We train a SigMI for 3D medical images: a fully convolutional encoder, trained only on domain-randomized synthetic images from five brain
+        label maps, that gives every voxel an embedding of the small patch around it. Element-wise scaled and shifted dot products of the embedding fields give a local PMI map.
+      </p>
+      <figure class="figure">
+        <img src="data/img/teaser.png" alt="Embeddings of moving MRI, fixed CT and registered MRI and their local PMI maps" loading="lazy">
+        <figcaption>Embedding fields of a moving MRI, a fixed CT and the registered MRI. Their dot product is local PMI: low before registration, high after.</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap" id="registration">
+      <div class="narrow-block">
+        <h2>Multimodal registration in 3D</h2>
+        <p>
+          With SigMI as the multimodal similarity measure in an off-the-shelf registration solver, one model registers modality pairs
+          spanning MRI, CT and ultrasound across multiple anatomies. The examples below use SigMI-R17 with MultiresSVF and show one case
+          each from the Learn2Reg 2021 Abdomen MR&ndash;CT challenge and the RESECT dataset. Every frame is a real optimizer step.
+          Organs or landmarks of the moving image move with the deformation. The slices show local PMI between the fixed image and the
+          warped moving image, which turns from red to green as the images align. Drag to rotate, scroll to zoom.
+        </p>
+      </div>
+      <div class="viewer registration-viewer">
+        <div class="dataset-tabs segmented"></div>
+        <div class="stage">
+          <canvas class="volume" aria-label="3D view of the registration"></canvas>
+          <div class="loading">Loading volumes&hellip;</div>
+          <div class="hud">
+            <div><span class="hud-label metric-label">Dice</span><span class="metric-value hud-value">&ndash;</span></div>
+            <div><span class="hud-label">Iteration</span><span class="iteration-value hud-value">&ndash;</span></div>
+            <div><span class="hud-label">Stage</span><span class="stage-value hud-value small">&ndash;</span></div>
+          </div>
+          <div class="legend"></div>
+        </div>
+        <aside class="panel">
+          <div class="timeline">
+            <button class="play">Pause</button>
+            <input class="scrub" type="range" min="0" max="1" step="0.01" value="0" aria-label="Registration iterate">
+          </div>
+          <figure class="chart">
+            <figcaption class="metric-caption">Organ Dice (%)</figcaption>
+            <div class="chart-box"><svg class="metric-chart" viewBox="0 0 300 64" preserveAspectRatio="none"></svg><span class="chart-cursor"></span></div>
+          </figure>
+          <figure class="chart">
+            <figcaption>Mean local PMI (nats)</figcaption>
+            <div class="chart-box"><svg class="pmi-chart" viewBox="0 0 300 64" preserveAspectRatio="none"></svg><span class="chart-cursor"></span></div>
+          </figure>
+          <div class="control-group">
+            <span class="group-label">Slices</span>
+            <div class="mode-buttons segmented">
+              <button data-mode="3" class="active">Local PMI</button>
+              <button data-mode="2">Checkerboard</button>
+              <button data-mode="1">Warped MRI</button>
+              <button data-mode="0">CT</button>
+            </div>
+            <div class="pmi-scale"><span>&minus;4.9</span><i></i><span>9.6 nats</span></div>
+          </div>
+          <div class="control-group">
+            <span class="group-label">Slice positions</span>
+            <label class="slider-row">Axial <input class="plane" data-plane="axial" type="range" min="0" value="0"></label>
+            <label class="slider-row">Coronal <input class="plane" data-plane="coronal" type="range" min="0" value="0"></label>
+            <label class="slider-row">Sagittal <input class="plane" data-plane="sagittal" type="range" min="0" value="0"></label>
+          </div>
+          <div class="control-group toggles">
+            <label><input class="annotations" type="checkbox" checked> <span class="annotations-label"></span></label>
+            <label><input class="targets" type="checkbox" checked> <span class="targets-label"></span></label>
+          </div>
+        </aside>
+        <p class="viewer-note"></p>
+      </div>
+    </section>
+
+    <section class="wrap" id="mismatch">
+      <div class="narrow-block">
+        <h2>Identifying local mismatches</h2>
+        <p>
+          Local PMI also tells you <em>where</em> two images disagree. Compare a pre-operative with a post-resection MRI (ReMIND,
+          dataset-provided rigid alignment, no registration): tissue in both scans scores high, and the removed tumor scores low,
+          right where the pre-operative segmentation (purple) is.
+        </p>
+      </div>
+      <div class="viewer remind-viewer">
+        <div class="case-tabs segmented"></div>
+        <div class="remind-grid">
+          <div class="stage">
+            <canvas class="volume" aria-label="3D view of low local PMI regions"></canvas>
+            <div class="legend">
+              <span><i class="swatch-pmi"></i>Local PMI below threshold</span>
+              <span><i style="background:#b284ff"></i>Pre-operative tumor</span>
+              <span><i class="swatch-outline"></i>Displayed slice</span>
+            </div>
+          </div>
+          <aside class="panel">
+            <div class="control-group">
+              <span class="group-label">Show local PMI below <b class="threshold-value"></b></span>
+              <input class="threshold" type="range" min="-4" max="6" step="0.1" value="0.5" aria-label="PMI threshold">
+            </div>
+            <div class="control-group">
+              <span class="group-label">MRI context</span>
+              <input class="context" type="range" min="0" max="0.2" step="0.005" value="0.05" aria-label="Context opacity">
+            </div>
+            <div class="control-group toggles">
+              <label><input class="tumor" type="checkbox" checked> Pre-operative tumor</label>
+            </div>
+            <p class="case-stats"></p>
+          </aside>
+        </div>
+        <div class="slices">
+          <div class="slice-toolbar">
+            <div class="plane-buttons segmented">
+              <button data-plane="axial">Axial</button>
+              <button data-plane="coronal">Coronal</button>
+              <button data-plane="sagittal">Sagittal</button>
+            </div>
+            <input class="slice" type="range" min="0" value="0" aria-label="Slice index">
+            <span class="slice-index"></span>
+          </div>
+          <div class="slice-row">
+            <figure><canvas class="slice-pre"></canvas><figcaption>Pre-operative MRI</figcaption></figure>
+            <figure><canvas class="slice-post"></canvas><figcaption>Post-resection MRI</figcaption></figure>
+            <figure><canvas class="slice-pmi"></canvas><figcaption>SigMI-R17 local PMI</figcaption></figure>
+          </div>
+          <div class="pmi-scale wide"><span>&minus;4.9</span><i></i><span>9.6 nats</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap narrow" id="bibtex">
+      <h2>BibTeX</h2>
+      <div class="bibtex">
+        <button class="copy">Copy</button>
+<pre><code>@article{stellwag2026sigmi,
+  title   = {SigMI: Sigmoid Contrastive Models Estimate Pointwise Mutual Information},
+  author  = {Stellwag, Nicolas and Galat{\`a}, Caterina and Valabregue, Romain and
+             Wells III, William M. and Haouchine, Nazim and Dorent, Reuben},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" defer></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>
