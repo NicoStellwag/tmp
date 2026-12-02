@@ -16,3 +16,4 @@ which checks out the repo with Git LFS files and publishes it as is (`.nojekyll`
 
 Data files under `data/web/` and all images are stored with Git LFS (see `.gitattributes`); run
 `git lfs install` once before cloning or committing.
+# SigMI
